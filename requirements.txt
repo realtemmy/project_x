@@ -1,0 +1,16 @@
+fastapi[standard]
+sqlalchemy[asyncio]
+asyncpg
+alembic
+pydantic-settings
+azure-storage-blob
+aiosmtplib
+apscheduler
+httpx
+beautifulsoup4
+lxml
+python-multipart
+python-jose[cryptography]
+passlib[bcrypt]
+pytest
+pytest-asyncio

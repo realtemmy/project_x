@@ -1,0 +1,334 @@
+﻿CBN Circular Ingestion and AI Decomposition Platform
+Management Scope Overview and High-Level Architecture
+Version 1.0 | 11 June 2026
+
+Executive Summary
+We are building a secure, auditable, human-in-the-loop ingestion system for Central Bank of Nigeria (CBN) circulars to support the AI Decomposition / Compliance platform.
+Due to security restrictions on the CBN website, automated PDF download from protected PDF links is not reliable and should not be bypassed. The solution therefore combines automation for monitoring, detection, validation, storage, notifications, and AI processing with human intervention for downloading protected circular PDFs and uploading them into the platform.
+The outcome is a controlled pipeline from circular detection to structured AI output, with clear ownership, traceability, validation controls, and an upgrade path toward deeper automation in future versions.
+Scope and Objectives
+Version 1 focuses on establishing a working, auditable ingestion model that avoids bypassing CBN security controls while still enabling timely identification and processing of new circulars.
+In Scope - Version 1
+Out of Scope - Version 1
+Monitor the public CBN circular listing page for new circulars
+Automated bypass of CBN security or human verification controls
+Detect, store, and track circular metadata
+Automated direct download of protected CBN circular PDFs
+Notify designated users when a new circular is detected
+Direct public access to documents stored in Azure Blob Storage
+Provide a controlled upload interface for manually downloaded PDFs
+Direct browser upload to Azure Blob Storage in the MVP
+Validate uploaded PDFs before storage and AI processing
+Complex multi-stage approval workflow
+Store validated PDFs securely in private storage
+Full document management system replacement
+Send validated documents to the AI decomposition workflow
+Permanent saving of AI draft issues before user confirmation
+
+
+
+
+
+
+
+System Boundary
+The solution boundary separates external source systems from the internal ingestion, validation, storage, and AI orchestration platform. This ensures that protected CBN content is handled through human action while internal platform controls govern all downstream processing.
+Area
+System / Component
+Role
+External
+CBN Website
+Source of circular listings and protected PDF links
+External
+Notification Service
+Email or messaging channel used to notify users
+External / Existing Internal
+AI Decomposition Backend
+Processes validated PDFs and returns structured AI output
+Internal
+Ingestion Platform
+Monitoring, metadata capture, upload, validation, storage, status tracking, and orchestration
+Internal
+Frontend Portal
+Upload interface, admin dashboard, and circular detail view
+Internal
+Database
+System of record for circular metadata, upload status, validation, and AI processing state
+Internal
+Private Blob Storage
+Secure storage for validated uploaded PDFs
+
+End-to-End Process Flow
+The process is designed to preserve automation where appropriate while keeping the CBN protected PDF download step under human control.
+Scheduled monitor checks the public CBN circular listing page.
+New circular metadata is detected and compared against existing records.
+Metadata is saved in the database and assigned an initial status.
+Notification is sent to designated users with the CBN PDF link and internal upload link.
+User manually opens the CBN PDF link, completes any required verification, and downloads the PDF.
+User uploads the PDF through the frontend portal against the specific circular record.
+Backend validates the uploaded document for file type, size, checksum, duplicate risk, and metadata match where possible.
+Validated PDF is stored securely in private Azure Blob Storage.
+Only validated records are sent to the AI Decomposition backend.
+Structured AI output is returned to the platform for frontend review and user confirmation.
+
+System Components
+Component
+Description
+Key Responsibility
+Backend - FastAPI
+Python API layer
+Circular APIs, upload handling, validation orchestration, storage interaction, and AI handoff
+Scheduled Monitor
+MVP fallback inside FastAPI; target state can be Azure Functions or WebJob
+Checks CBN listing page, detects new circulars, records metadata, and triggers notifications
+Frontend Portal
+Existing frontend, React, or Next.js
+Controlled upload interface, admin dashboard, circular detail view, and validation feedback
+Storage
+Azure Blob Storage private container
+Secure storage of validated PDF documents
+Database
+Existing database or Azure SQL
+Metadata, status lifecycle, upload records, monitor run history, validation results, and AI processing state
+Notification Service
+Email initially; extendable to Teams or alerts
+Notify users of new circulars, upload requirements, validation issues, and processing updates
+AI Pipeline
+Existing AI decomposition backend
+Accepts validated PDFs only and returns structured JSON output
+
+Data Model - Simplified
+The data model is intentionally simplified for management review. Detailed implementation fields will be maintained in the technical design and database migration scripts.
+Entity
+Representative Fields
+Purpose
+Circular
+id, title, reference_number, publication_date, source_url, pdf_url, status, detected_at message (Version 1)
+Tracks circular metadata detected from the CBN listing page
+Upload
+id, circular_id, original_file_name, blob_path, uploaded_by, validation_status, uploaded_at, checksum message (Version 1)
+Tracks uploaded PDF details and validation outcome
+Processing
+circular_id, ai_status, output_location, processed_at, error message (Version 2)
+Tracks AI decomposition status and output reference
+MonitorRun
+run_id, started_at, completed_at, status, records_detected, new_records_created, notifications_sent, error_message
+Tracks scheduled monitoring activity and health
+MonitorLock
+lock_name, owner_id, acquired_at, expires_at, last_heartbeat_at
+Prevents duplicate monitor execution when multiple app instances are active
+
+
+
+
+
+
+State Lifecycle
+Each circular moves through a controlled status lifecycle. The lifecycle ensures that unvalidated or incorrectly uploaded documents are not sent into the AI workflow.
+State
+Meaning
+Next Expected Action
+Detected
+Circular found on the CBN listing page
+Create or update metadata record
+Awaiting Upload
+Circular requires manual PDF download and upload
+Notify user and wait for upload
+Email Sent
+Notification has been sent to the assigned user or team
+User downloads PDF and uploads to platform
+Uploaded
+User has provided a PDF
+Backend validation
+Validation Failed
+Uploaded file did not pass validation
+Prompt re-upload or manual review
+Validated
+Uploaded PDF passed required checks
+Send to AI decomposition workflow
+Processing
+AI decomposition has started
+Await AI output
+Processed
+AI output has been received
+Frontend review and confirmation
+Failed
+Validation or AI processing failed
+Retry, review, or escalate
+SLA Breached
+Required upload has not occurred within defined timeframe
+Escalate or follow up
+
+API Overview
+The platform will expose APIs in two layers: internal platform APIs and client-facing consumption APIs.
+In Version 1, most APIs are internal to the ingestion and compliance platform. These internal APIs support circular monitoring, metadata management, controlled upload, validation, status tracking, and AI processing orchestration. Once the CBN Human-in-the-Loop process is complete and circulars have been validated/decomposed, selected endpoints will be exposed to client users to view circulars that are available within the system and ready for downstream processing or review.
+In Version 2, the API strategy will evolve from exposing circular records and stored document references to exposing structured AI-decomposed circular outputs directly. This means clients will be able to consume decomposed circular content in JSON format from the AI backend, rather than relying only on endpoints that surface uploaded PDF records or stored document metadata.
+Version 1 API Scope
+Version 1 APIs will primarily support:
+Internal monitoring and operational workflows
+Circular metadata retrieval
+Human-in-the-loop upload process
+PDF validation workflow
+AI processing initiation
+Admin dashboard visibility
+Client/user access to circular records that are ready in the platform
+
+Version 2 API Scope
+Version 2 APIs will focus on:
+Public or client-consumable endpoints for structured decomposed circulars
+JSON-based AI decomposition output
+Improved integration with client applications
+Reduced dependency on manual retrieval of PDF records
+Cleaner separation between document storage and regulatory intelligence consumption
+Security Model
+The security model is designed around controlled ingestion, private storage, and backend-enforced validation. The solution does not attempt to bypass CBN security controls.
+All uploads must be authenticated and authorized based on the platform access model.
+Each uploaded PDF must map to a known circular record.
+Azure Blob Storage remains private and is not publicly accessible.
+Frontend does not upload directly to Azure Blob Storage in the MVP.
+Backend validates files before storage and AI processing.
+Backend should use Managed Identity for Azure resources where applicable.
+AI draft outputs are not permanently saved as confirmed issues until reviewed and confirmed in the frontend.
+The monitor fetches only the public CBN listing page and does not download protected PDF links.
+
+Endpoint
+Area
+Purpose
+Version 1 / Version 2 Positioning
+GET /api/circulars
+Client-facing / Internal API
+Retrieve a list of circulars available in the system with filters and pagination.
+Version 1: This can be exposed to client users after the Human-in-the-Loop ingestion and decomposition process is complete, allowing users to see circulars available in the platform.
+GET /api/circulars/{id}
+Client-facing / Internal API
+Retrieve details of a specific circular, including metadata, status, and processing readiness.
+Version 1: Can be exposed for circular-level review where appropriate. It should not expose private Blob Storage URLs directly.
+GET /api/circulars/{id}/upload-info
+Internal API
+Retrieve metadata required by the upload page for a specific detected circular.
+Version 1: Internal only. Used by the controlled human upload interface.
+POST /api/circulars/{id}/upload
+Internal API
+Upload a manually downloaded PDF for a specific circular.
+Version 1: Internal only. Used by authenticated users responsible for completing the human-in-the-loop upload process.
+POST /api/circulars/{id}/retry-validation
+Internal API
+Retry validation for an uploaded circular where validation failed or requires reprocessing.
+Version 1: Internal operational API for admin/support users.
+POST /api/circulars/{id}/queue-ai-processing
+Internal API
+Send a validated circular document to the AI decomposition pipeline.
+Version 1: Internal orchestration API. Only validated documents should be queued for AI processing.
+GET /api/admin/circulars/dashboard-summary
+Internal API
+Retrieve dashboard counts, processing statuses, SLA breaches, and operational summary.
+Version 1: Internal admin dashboard API.
+GET /api/monitor/status
+Internal API
+Retrieve monitor health, last run time, records detected, errors, and scheduler status.
+Version 1: Internal operational health endpoint.
+GET /api/decomposed-circulars
+External / Client Consumption API
+Retrieve AI-decomposed circulars in structured JSON format.
+Version 2: Proposed client-facing API for consuming decomposed regulatory content directly.
+
+Error Handling
+Scenario
+Expected Behaviour
+Duplicate circular detected
+Ignore duplicate or update metadata without creating another active record
+CBN listing page unavailable
+Log monitor failure, retain previous records, show failure in monitor status
+Incorrect PDF uploaded
+Reject or mark validation failed and prompt re-upload
+Duplicate PDF uploaded
+Reject based on checksum or flag for review
+Validation failure
+Mark record as Validation Failed and store failure reason
+Blob Storage upload failure
+Retain validation status, log error, retry or escalate
+Notification failure
+Log failure and expose status for retry
+AI processing failure
+Mark as Failed and allow controlled retry or review
+Monitor lock not acquired
+Skip current run to avoid duplicates and record as skipped
+
+Notifications
+Notifications ensure that human users are prompted when manual intervention is required. Email is the initial implementation channel, with future extension to Teams or operational alerts.
+Trigger
+Recipient / Channel
+Purpose
+New circular detected
+Designated user or distribution list via email
+Prompt manual download and upload
+Upload reminder
+Assigned user or team
+Follow up on pending upload
+SLA breach
+Escalation recipient
+Escalate delayed upload
+Validation failure
+Uploader or assigned team
+Request corrected upload
+Processing complete
+Admin/compliance dashboard and optional notification
+Inform users that AI output is ready for review
+
+
+
+
+
+
+
+Deployment Architecture
+The Version 1 MVP can run the monitor internally inside the FastAPI application as a temporary fallback. The target production scheduler should be Azure Functions Timer Trigger or Azure App Service WebJob once the scheduling issue is stabilized.
+Component
+MVP Deployment
+Target / Recommended Production Option
+Backend
+Azure App Service running FastAPI
+Azure App Service or containerized deployment
+Scheduler
+Internal FastAPI background scheduler with database lock
+Azure Functions Timer Trigger or Azure App Service WebJob
+Storage
+Azure Blob Storage private container
+Azure Blob Storage private container with managed access
+Database
+Existing DB or Azure SQL
+Azure SQL or approved enterprise database
+Frontend
+Existing web app / React / Next.js
+Same frontend with dashboard and upload workflows
+Monitoring
+Application logs and /api/monitor/status
+Application Insights dashboards and alerts
+Notification
+Email
+Email or Teams/alerting integration
+
+
+Design Principles
+Do not bypass CBN security controls.
+Human action is required for protected PDF download in Version 1.
+Each upload must map to a known circular record.
+All documents must be validated before storage and processing.
+Only validated documents can enter the AI decomposition pipeline.
+Storage must remain private and controlled.
+Monitoring must be observable through logs, run history, and status endpoints.
+Implementation should keep monitoring logic reusable so it can later move from the MVP internal scheduler to Azure Functions, WebJob, or Container Apps Job.
+
+
+
+Future Evolution - Version 2
+Version 2 will focus on reducing manual dependency and strengthening automation while remaining aligned with security and compliance constraints.
+Assess automation of parts of the human-assisted process using Power Automate and UiPath.
+Explore assisted document retrieval, upload workflow automation, reminders, and operational tracking.
+Evaluate internal hosting of CBN circular content once manually retrieved and validated.
+Explore a more integrated model where CBN circular hosting and CBN decomposition are managed internally.
+Improve scalability, resilience, monitoring, and operational governance.
+Introduce stronger dashboards, audit trails, and exception management capabilities.
+
+Appendix A - High-Level Architecture
+
